@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>ABOVE ME — Overhead Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#060B18;--bg2:#0A1628;--bg3:#0F1F3A;
+  --panel:#0D1A30;--border:rgba(0,212,255,.13);--border2:rgba(0,212,255,.06);
+  --cyan:#00D4FF;--cyan-dim:rgba(0,212,255,.13);--cyan-glow:rgba(0,212,255,.3);
+  --amber:#FFB347;--amber-dim:rgba(255,179,71,.13);
+  --green:#39FF7E;--green-dim:rgba(57,255,126,.12);
+  --red:#FF4B6E;--red-dim:rgba(255,75,110,.12);
+  --purple:#C084FC;
+  --text:#E8F4FF;--text2:#7FA3C4;--text3:#3D6080;
+  --r:6px;--r2:12px;
+}
+html,body{height:100%;font-family:'Inter',sans-serif;font-size:14px;line-height:1.5;
+  background:var(--bg);color:var(--text);overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;
+  background:radial-gradient(ellipse at 20% 15%,rgba(0,80,160,.18) 0%,transparent 55%),
+             radial-gradient(ellipse at 80% 85%,rgba(0,50,120,.13) 0%,transparent 55%);}
+/* ── Starfield ───────────────────────────────────────────────── */
+.stars{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0;}
+
+/* Layer 1: tiny dim background stars */
+.star-dim{
+  position:absolute;border-radius:50%;background:#fff;
+  animation:twk-dim var(--d,4s) var(--dl,0s) infinite ease-in-out;
+}
+@keyframes twk-dim{0%,100%{opacity:.04}50%{opacity:.18}}
+
+/* Layer 2: medium twinkling stars */
+.star-med{
+  position:absolute;border-radius:50%;
+  background:radial-gradient(circle,#fff 0%,rgba(180,220,255,.6) 60%,transparent 100%);
+  animation:twk-med var(--d,3s) var(--dl,0s) infinite ease-in-out;
+  box-shadow:0 0 var(--glow,2px) var(--glow,2px) rgba(180,220,255,.3);
+}
+@keyframes twk-med{
+  0%,100%{opacity:.1;transform:scale(.8)}
+  50%{opacity:var(--op,.85);transform:scale(1)}
+}
+
+/* Layer 3: bright sparkling stars with cross glint */
+.star-bright{
+  position:absolute;border-radius:50%;
+  background:radial-gradient(circle,#fff 0%,rgba(150,210,255,.8) 40%,transparent 100%);
+  animation:twk-bright var(--d,2.5s) var(--dl,0s) infinite ease-in-out;
+}
+.star-bright::before,.star-bright::after{
+  content:'';position:absolute;
+  background:linear-gradient(transparent,rgba(200,230,255,.9),transparent);
+  border-radius:2px;
+  top:50%;left:50%;transform:translate(-50%,-50%);
+  animation:glint var(--d,2.5s) var(--dl,0s) infinite ease-in-out;
+}
+.star-bright::before{width:1px;height:var(--cross,12px);}
+.star-bright::after{width:var(--cross,12px);height:1px;}
+@keyframes twk-bright{
+  0%,100%{opacity:.15;box-shadow:0 0 2px 1px rgba(150,210,255,.2);}
+  40%,60%{opacity:1;box-shadow:0 0 6px 3px rgba(150,210,255,.6),0 0 12px 6px rgba(100,180,255,.2);}
+}
+@keyframes glint{
+  0%,100%{opacity:0;transform:translate(-50%,-50%) scale(.3);}
+  40%,60%{opacity:.8;transform:translate(-50%,-50%) scale(1);}
+}
+
+/* Layer 4: shooting star */
+.shooting{
+  position:absolute;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(200,230,255,.8),transparent);
+  border-radius:1px;
+  animation:shoot var(--d,6s) var(--dl,0s) infinite linear;
+  opacity:0;
+}
+@keyframes shoot{
+  0%{opacity:0;transform:translateX(-60px) translateY(0) rotate(var(--ang,-20deg));}
+  2%{opacity:1;}
+  8%{opacity:0;transform:translateX(180px) translateY(40px) rotate(var(--ang,-20deg));}
+  100%{opacity:0;transform:translateX(180px) translateY(40px) rotate(var(--ang,-20deg));}
+}
+/* layout */
+.shell{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:0 24px 60px;}
+/* header */
+.topbar{display:flex;align-items:center;justify-content:space-between;
+  padding:20px 0 16px;border-bottom:1px solid var(--border2);margin-bottom:28px;}
+.brand{font-family:'Orbitron',monospace;font-size:17px;font-weight:700;
+  letter-spacing:.12em;color:var(--cyan);display:flex;align-items:center;gap:10px;}
+.brand-orb{width:32px;height:32px;border-radius:50%;flex-shrink:0;
+  background:conic-gradient(var(--cyan) 0 120deg,var(--amber) 120deg 240deg,var(--purple) 240deg 360deg);
+  animation:spin 14s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.brand-sub{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text3);
+  letter-spacing:.05em;display:block;margin-top:1px;font-weight:400;}
+.live-pill{font-family:'JetBrains Mono',monospace;font-size:10px;padding:4px 11px;
+  border-radius:99px;display:flex;align-items:center;gap:5px;
+  border:1px solid var(--green);color:var(--green);background:var(--green-dim);}
+.live-dot{width:6px;height:6px;border-radius:50%;background:var(--green);
+  animation:pdot 1.4s infinite ease-in-out;}
+@keyframes pdot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.65)}}
+/* search */
+.search-row{display:flex;gap:10px;margin-bottom:20px;align-items:stretch;}
+.search-box{position:relative;flex:1;}
+.search-box svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);
+  width:15px;height:15px;stroke:var(--text3);pointer-events:none;}
+#loc{width:100%;height:46px;padding:0 14px 0 38px;background:var(--bg2);
+  border:1px solid var(--border);border-radius:var(--r2);color:var(--text);
+  font-family:'Inter',sans-serif;font-size:14px;outline:none;
+  transition:border-color .2s,box-shadow .2s;}
+#loc::placeholder{color:var(--text3)}
+#loc:focus{border-color:var(--cyan);box-shadow:0 0 0 3px var(--cyan-dim);}
+.btn{height:46px;padding:0 22px;border-radius:var(--r2);font-size:13px;font-weight:600;
+  letter-spacing:.04em;display:flex;align-items:center;gap:8px;cursor:pointer;
+  border:none;white-space:nowrap;transition:all .15s;font-family:'Inter',sans-serif;}
+.btn-p{background:var(--cyan);color:var(--bg);box-shadow:0 0 20px var(--cyan-glow);}
+.btn-p:hover:not(:disabled){background:#33DDFF;}
+.btn-p:disabled{opacity:.5;cursor:not-allowed;}
+.btn-g{background:var(--bg2);color:var(--text2);border:1px solid var(--border);}
+.btn-g:hover{background:var(--bg3);color:var(--text);border-color:var(--cyan);}
+.spin{display:none;width:14px;height:14px;border-radius:50%;
+  border:2px solid rgba(0,212,255,.25);border-top-color:var(--bg);
+  animation:spin .6s linear infinite;}
+/* status */
+.status{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:24px;min-height:24px;align-items:center;}
+.pill{font-family:'JetBrains Mono',monospace;font-size:11px;padding:3px 10px;
+  border-radius:99px;display:inline-flex;align-items:center;gap:5px;border:1px solid transparent;}
+.p-dim{background:rgba(255,255,255,.04);color:var(--text3);border-color:var(--border2);}
+.p-green{background:var(--green-dim);color:var(--green);border-color:rgba(57,255,126,.2);}
+.p-amber{background:var(--amber-dim);color:var(--amber);border-color:rgba(255,179,71,.2);}
+.p-blue{background:var(--cyan-dim);color:var(--cyan);border-color:var(--border);}
+.p-red{background:var(--red-dim);color:var(--red);border-color:rgba(255,75,110,.2);}
+/* metrics */
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:28px;}
+@media(max-width:700px){.metrics{grid-template-columns:1fr 1fr;}}
+.met{background:var(--panel);border:1px solid var(--border2);border-radius:var(--r2);
+  padding:18px 20px;position:relative;overflow:hidden;transition:border-color .2s;}
+.met:hover{border-color:var(--border);}
+.met::after{content:'';position:absolute;bottom:0;left:0;right:0;height:2px;
+  background:var(--ac,var(--cyan));opacity:.45;}
+.met-icon{width:30px;height:30px;border-radius:8px;margin-bottom:12px;
+  display:flex;align-items:center;justify-content:center;background:rgba(0,212,255,.08);}
+.met-icon svg{width:15px;height:15px;stroke:var(--ac,var(--cyan));}
+.met-val{font-family:'Orbitron',monospace;font-size:26px;font-weight:700;
+  color:var(--text);line-height:1;margin-bottom:4px;}
+.met-lbl{font-size:11px;color:var(--text3);letter-spacing:.06em;text-transform:uppercase;}
+.met-sub{font-size:11px;color:var(--text3);margin-top:5px;font-family:'JetBrains Mono',monospace;}
+/* grid */
+.grid{display:grid;grid-template-columns:1fr 330px;gap:14px;align-items:start;}
+@media(max-width:950px){.grid{grid-template-columns:1fr;}}
+/* card */
+.card{background:var(--panel);border:1px solid var(--border2);border-radius:var(--r2);overflow:hidden;}
+.card-hd{padding:13px 16px;border-bottom:1px solid var(--border2);
+  display:flex;align-items:center;justify-content:space-between;}
+.card-ttl{font-family:'Orbitron',monospace;font-size:10px;font-weight:600;
+  letter-spacing:.1em;color:var(--text2);text-transform:uppercase;
+  display:flex;align-items:center;gap:7px;}
+.card-ttl svg{width:13px;height:13px;stroke:var(--cyan);}
+/* tabs */
+.tabs{display:flex;border-bottom:1px solid var(--border2);background:var(--bg2);padding:0 4px;}
+.tab{font-size:12px;font-weight:500;padding:11px 15px;color:var(--text3);cursor:pointer;
+  border-bottom:2px solid transparent;display:flex;align-items:center;gap:6px;
+  background:none;border-top:none;border-left:none;border-right:none;
+  font-family:'Inter',sans-serif;transition:color .12s;}
+.tab:hover{color:var(--text2);}
+.tab.on{color:var(--cyan);border-bottom-color:var(--cyan);}
+.tab svg{width:12px;height:12px;stroke:currentColor;}
+.tcnt{font-family:'JetBrains Mono',monospace;font-size:10px;padding:1px 6px;
+  border-radius:99px;background:var(--cyan-dim);color:var(--cyan);min-width:18px;text-align:center;}
+/* panels */
+.panel{display:none;}
+.panel.on{display:block;}
+/* table */
+.tbl-wrap{overflow-x:auto;max-height:460px;overflow-y:auto;}
+.tbl-wrap::-webkit-scrollbar{width:3px;height:3px;}
+.tbl-wrap::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+table{width:100%;border-collapse:collapse;}
+th{padding:8px 13px;font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--text3);border-bottom:1px solid var(--border2);text-align:left;
+  background:var(--bg2);position:sticky;top:0;z-index:1;}
+td{padding:10px 13px;border-bottom:1px solid var(--border2);color:var(--text);vertical-align:middle;}
+tbody tr:last-child td{border-bottom:none;}
+tbody tr:hover td{background:rgba(0,212,255,.035);}
+.cs{font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:500;color:var(--cyan);}
+.cc{font-size:10px;color:var(--text3);margin-top:1px;}
+.route{display:flex;align-items:center;gap:4px;}
+.rap{font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:500;}
+.rarr{color:var(--text3);font-size:10px;}
+.ral{font-size:10px;color:var(--text3);margin-top:1px;}
+.mono{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--text2);}
+.unit{font-size:9px;color:var(--text3);margin-left:1px;}
+/* badges */
+.badge{font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+  padding:2px 7px;border-radius:4px;display:inline-block;white-space:nowrap;}
+.b-c{background:var(--cyan-dim);color:var(--cyan);border:1px solid rgba(0,212,255,.2);}
+.b-a{background:var(--amber-dim);color:var(--amber);border:1px solid rgba(255,179,71,.2);}
+.b-g{background:var(--green-dim);color:var(--green);border:1px solid rgba(57,255,126,.2);}
+.b-p{background:rgba(192,132,252,.12);color:var(--purple);border:1px solid rgba(192,132,252,.2);}
+.b-d{background:rgba(255,255,255,.05);color:var(--text2);border:1px solid var(--border2);}
+/* radar */
+.radar-wrap{padding:14px;}
+.radar-c{position:relative;width:100%;padding-bottom:100%;}
+.radar-c canvas{position:absolute;inset:0;width:100%;height:100%;}
+.radar-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;justify-content:center;}
+.rl{font-size:10px;color:var(--text3);display:flex;align-items:center;gap:4px;}
+.rld{width:7px;height:7px;border-radius:50%;}
+/* satellite items */
+.sat-item{padding:13px 15px;border-bottom:1px solid var(--border2);}
+.sat-item:last-child{border-bottom:none;}
+.sat-item:hover{background:rgba(0,212,255,.03);}
+.sat-name{font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:500;
+  display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;}
+.sat-meta{font-size:10px;color:var(--text3);display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px;}
+.prog{height:3px;background:rgba(255,255,255,.07);border-radius:2px;overflow:hidden;}
+.prog-fill{height:100%;border-radius:2px;transition:width .5s;}
+/* notice */
+.notice{font-size:11px;padding:9px 13px;border-radius:var(--r);
+  display:flex;align-items:flex-start;gap:7px;line-height:1.55;margin:10px 12px 0;}
+.notice svg{width:12px;height:12px;flex-shrink:0;margin-top:1px;}
+.ni{background:var(--cyan-dim);color:var(--cyan);border:1px solid rgba(0,212,255,.2);}
+.nw{background:var(--amber-dim);color:var(--amber);border:1px solid rgba(255,179,71,.2);}
+.ne{background:var(--red-dim);color:var(--red);border:1px solid rgba(255,75,110,.2);}
+/* empty */
+.empty{padding:48px 24px;text-align:center;display:flex;flex-direction:column;
+  align-items:center;gap:10px;}
+.empty svg{width:36px;height:36px;stroke:var(--text3);opacity:.4;}
+.empty h3{font-size:14px;font-weight:500;color:var(--text2);}
+.empty p{font-size:12px;color:var(--text3);max-width:260px;line-height:1.6;}
+code{background:rgba(255,255,255,.08);padding:1px 5px;border-radius:3px;
+  font-family:'JetBrains Mono',monospace;font-size:11px;}
+/* iss card */
+.iss-card{margin:12px;border-radius:var(--r2);padding:15px;
+  background:linear-gradient(135deg,rgba(192,132,252,.08),rgba(0,212,255,.05));
+  border:1px solid rgba(192,132,252,.2);}
+.iss-ttl{font-family:'Orbitron',monospace;font-size:11px;font-weight:700;color:var(--purple);
+  letter-spacing:.07em;margin-bottom:8px;display:flex;align-items:center;gap:6px;}
+.iss-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px;}
+.iss-datum label{font-size:9px;color:var(--text3);text-transform:uppercase;
+  letter-spacing:.06em;display:block;margin-bottom:1px;}
+.iss-datum span{font-family:'JetBrains Mono',monospace;font-size:13px;}
+/* sources */
+.sources{margin-top:28px;padding-top:16px;border-top:1px solid var(--border2);
+  display:flex;flex-wrap:wrap;gap:7px;align-items:center;}
+.src-lbl{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;}
+.src{font-size:10px;font-family:'JetBrains Mono',monospace;padding:4px 10px;border-radius:4px;
+  border:1px solid var(--border2);color:var(--text3);background:rgba(255,255,255,.02);
+  display:inline-flex;align-items:center;gap:4px;transition:border-color .15s,color .15s;}
+.src:hover{border-color:var(--cyan);color:var(--cyan);}
+</style>
+</head>
+<body>
+<div class="stars" id="stars"></div>
+<div class="shell">
+
+<!-- Header -->
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-orb"></div>
+    <div>ABOVE ME<span class="brand-sub">OVERHEAD TRACKER — AIRCRAFT · SATELLITES · ROUTES</span></div>
+  </div>
+  <div style="display:flex;align-items:center;gap:12px;">
+    <a href="https://arkadipbasu.github.io/" target="_blank" rel="noopener"
+      style="font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:.06em;
+        color:var(--text3);border:1px solid var(--border2);padding:4px 11px;border-radius:99px;
+        background:rgba(255,255,255,.03);display:flex;align-items:center;gap:5px;
+        transition:color .15s,border-color .15s;"
+      onmouseover="this.style.color='var(--cyan)';this.style.borderColor='var(--cyan)'"
+      onmouseout="this.style.color='var(--text3)';this.style.borderColor='var(--border2)'">
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 9v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9"/><path d="M9 22V12h6v10M2 10.6L12 2l10 8.6"/></svg>
+      arkadipbasu.github.io
+    </a>
+    <div class="live-pill" id="livePill">
+      <span class="live-dot"></span><span id="liveText">STANDBY</span>
+    </div>
+  </div>
+</header>
+
+<!-- Search -->
+<div class="search-row">
+  <div class="search-box">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+    <input id="loc" type="text" placeholder="City, address, or lat, lon…" value="Bengaluru, India" autocomplete="off"/>
+  </div>
+  <button class="btn btn-p" id="scanBtn" onclick="scan()">
+    <div class="spin" id="spin"></div>
+    <svg id="scanIcon" viewBox="0 0 24 24" fill="none" stroke-width="2" width="15" height="15">
+      <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/>
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+    </svg>
+    SCAN
+  </button>
+  <button class="btn btn-g" onclick="gps()" title="Use device GPS">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="2" width="15" height="15">
+      <circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>
+    </svg>
+    GPS
+  </button>
+</div>
+
+<!-- Status -->
+<div class="status" id="status">
+  <span class="pill p-dim">AWAITING LOCATION</span>
+</div>
+
+<!-- Metrics -->
+<div class="metrics">
+  <div class="met" style="--ac:var(--cyan)">
+    <div class="met-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21 4 19 4c-2 0-4 2-4 2L7 7.2l-3.6.9-1.6 1.6 6.3 2.1 2.1 6.3 1.6-1.6.9-3.6"/></svg></div>
+    <div class="met-val" id="mAc">—</div>
+    <div class="met-lbl">Aircraft overhead</div>
+    <div class="met-sub" id="mAcSub">within 250 km</div>
+  </div>
+  <div class="met" style="--ac:var(--purple)">
+    <div class="met-icon" style="background:rgba(192,132,252,.1)"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" style="stroke:var(--purple)"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"/></svg></div>
+    <div class="met-val" id="mSat">—</div>
+    <div class="met-lbl">Satellites tracked</div>
+    <div class="met-sub">above horizon now</div>
+  </div>
+  <div class="met" style="--ac:var(--amber)">
+    <div class="met-icon" style="background:rgba(255,179,71,.1)"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" style="stroke:var(--amber)"><path d="M3 12h18M12 3l9 9-9 9"/></svg></div>
+    <div class="met-val" id="mRt">—</div>
+    <div class="met-lbl">Active routes</div>
+    <div class="met-sub">unique O/D pairs</div>
+  </div>
+  <div class="met" style="--ac:var(--green)">
+    <div class="met-icon" style="background:rgba(57,255,126,.08)"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" style="stroke:var(--green)"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></div>
+    <div class="met-val" id="mTime" style="font-size:18px;">—:—</div>
+    <div class="met-lbl">Last scanned</div>
+    <div class="met-sub">auto-refresh 60 s</div>
+  </div>
+</div>
+
+<!-- Main grid -->
+<div class="grid">
+  <!-- Left: tabbed card -->
+  <div class="card">
+    <div class="tabs">
+      <button class="tab on" onclick="tab('aircraft',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21 4 19 4c-2 0-4 2-4 2L7 7.2l-3.6.9-1.6 1.6 6.3 2.1 2.1 6.3 1.6-1.6.9-3.6"/></svg>
+        Aircraft<span class="tcnt" id="tcA">0</span>
+      </button>
+      <button class="tab" onclick="tab('routes',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M3 12h18M12 3l9 9-9 9"/></svg>
+        Routes<span class="tcnt" id="tcR">0</span>
+      </button>
+      <button class="tab" onclick="tab('radar',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><path d="m12 12 4-4"/></svg>
+        Radar
+      </button>
+    </div>
+
+    <div class="panel on" id="panel-aircraft">
+      <div id="ac-body">
+        <div class="empty">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21 4 19 4c-2 0-4 2-4 2L7 7.2l-3.6.9-1.6 1.6 6.3 2.1 2.1 6.3 1.6-1.6.9-3.6"/></svg>
+          <h3>Enter a location and click SCAN</h3>
+          <p>Live aircraft will be fetched from OpenSky Network via the local proxy server.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-routes">
+      <div id="rt-body">
+        <div class="empty">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5"><path d="M3 12h18M12 3l9 9-9 9"/></svg>
+          <h3>No routes yet</h3><p>Scan a location first.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-radar">
+      <div class="radar-wrap">
+        <div class="radar-c"><canvas id="rc"></canvas></div>
+        <div class="radar-legend">
+          <span class="rl"><span class="rld" style="background:#378ADD"></span>Commercial</span>
+          <span class="rl"><span class="rld" style="background:#39FF7E"></span>GA/Charter</span>
+          <span class="rl"><span class="rld" style="background:#C084FC"></span>Satellite</span>
+          <span class="rl"><span class="rld" style="background:#FF4B6E"></span>You</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- new section -->
+    <br><br>
+    <div class="frame-wrapper">
+      <iframe 
+          src="https://isstracker.spaceflight.esa.int/index_portal.php" 
+          width="100%" 
+          height="600" 
+          style="border: none;"
+          allowfullscreen>
+      </iframe>
+    </div>
+  </div>
+
+  <!-- Right sidebar -->
+  <div style="display:flex;flex-direction:column;gap:14px;">
+    <div class="card">
+      <div class="card-hd">
+        <div class="card-ttl">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83"/></svg>
+          Satellites above
+        </div>
+        <span class="badge b-d" id="satBadge">—</span>
+      </div>
+      <div id="sat-body">
+        <div class="empty" style="padding:28px 16px;">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5"><circle cx="12" cy="12" r="3"/></svg>
+          <h3>Awaiting scan</h3>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-hd">
+        <div class="card-ttl">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          Data sources
+        </div>
+      </div>
+      <div style="padding:12px;display:flex;flex-direction:column;gap:6px;">
+        <a href="https://opensky-network.org" target="_blank" class="src">↗ OpenSky Network (ADS-B)</a>
+        <a href="https://api.adsb.lol" target="_blank" class="src">↗ adsb.lol (fallback)</a>
+        <a href="https://celestrak.org" target="_blank" class="src">↗ Celestrak (TLE data)</a>
+        <a href="https://photon.komoot.io" target="_blank" class="src">↗ Photon (geocoding)</a>
+        <a href="https://in-the-sky.org/satmap_worldmap.php" target="_blank" class="src">↗ In-The-Sky.org</a>
+        <a href="https://www.n2yo.com" target="_blank" class="src">↗ N2YO satellite passes</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="sources" style="justify-content:space-between;">
+  <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
+    <span class="src-lbl">Quick links:</span>
+    <a href="https://www.flightradar24.com" target="_blank" class="src">FlightRadar24</a>
+    <a href="https://flightaware.com" target="_blank" class="src">FlightAware</a>
+    <a href="https://satellitetracker3d.com" target="_blank" class="src">SatelliteTracker3D</a>
+    <a href="https://in-the-sky.org/satmap_worldmap.php" target="_blank" class="src">In-The-Sky.org</a>
+  </div>
+  <a href="https://www.isro.gov.in/" target="_blank" rel="noopener"
+    style="display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:var(--r2);
+      border:1px solid rgba(57,255,126,.2);background:rgba(57,255,126,.05);
+      color:var(--green);font-size:11px;font-family:'JetBrains Mono',monospace;
+      letter-spacing:.06em;white-space:nowrap;transition:all .15s;"
+    onmouseover="this.style.background='rgba(57,255,126,.12)';this.style.borderColor='rgba(57,255,126,.5)'"
+    onmouseout="this.style.background='rgba(57,255,126,.05)';this.style.borderColor='rgba(57,255,126,.2)'">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
+    </svg>
+    ISRO — isro.gov.in
+  </a>
+</div>
+
+</div><!-- /shell -->
+<script>
+/* ─── Starfield ─────────────────────────────────────────────── */
+(()=>{
+  const c=document.getElementById('stars');
+  const R=()=>Math.random();
+
+  // Layer 1 — 200 tiny dim stars
+  for(let i=0;i<200;i++){
+    const s=document.createElement('span');
+    const sz=R()*.8+.3;
+    s.className='star-dim';
+    s.style.cssText=`left:${R()*100}%;top:${R()*100}%;`
+      +`width:${sz}px;height:${sz}px;`
+      +`--d:${3+R()*5}s;--dl:${R()*8}s`;
+    c.appendChild(s);
+  }
+
+  // Layer 2 — 80 medium twinkling stars
+  for(let i=0;i<80;i++){
+    const s=document.createElement('span');
+    const sz=R()*1.4+.8;
+    s.className='star-med';
+    s.style.cssText=`left:${R()*100}%;top:${R()*100}%;`
+      +`width:${sz}px;height:${sz}px;`
+      +`--d:${2+R()*4}s;--dl:${R()*7}s;`
+      +`--op:${.5+R()*.5};--glow:${Math.round(sz+1)}px`;
+    c.appendChild(s);
+  }
+
+  // Layer 3 — 25 bright sparkling stars with cross glint
+  const sparkColors=['#fff','#cce8ff','#ffe8cc','#e8ccff'];
+  for(let i=0;i<25;i++){
+    const s=document.createElement('span');
+    const sz=R()*2+1.5;
+    const col=sparkColors[Math.floor(R()*sparkColors.length)];
+    s.className='star-bright';
+    s.style.cssText=`left:${R()*100}%;top:${R()*100}%;`
+      +`width:${sz}px;height:${sz}px;`
+      +`background:radial-gradient(circle,${col} 0%,rgba(150,210,255,.7) 40%,transparent 100%);`
+      +`--d:${1.8+R()*3}s;--dl:${R()*9}s;`
+      +`--cross:${Math.round(sz*5+6)}px`;
+    c.appendChild(s);
+  }
+
+  // Layer 4 — 6 shooting stars, staggered
+  for(let i=0;i<6;i++){
+    const s=document.createElement('span');
+    const len=60+R()*120;
+    s.className='shooting';
+    s.style.cssText=`left:${R()*80}%;top:${R()*60}%;`
+      +`width:${len}px;`
+      +`--d:${7+R()*12}s;--dl:${R()*18}s;`
+      +`--ang:${-5-R()*30}deg`;
+    c.appendChild(s);
+  }
+})();
+
+/* ─── State ──────────────────────────────────────────────────── */
+let LAT=null, LON=null, LOC='';
+let AIRCRAFT=[], SATS=[];
+let TIMER=null, ACTIVE_TAB='aircraft';
+
+/* ─── Airline lookup ─────────────────────────────────────────── */
+const AIRLINES={
+  'AI':'Air India','AIC':'Air India',
+  'EK':'Emirates','UAE':'Emirates',
+  '6E':'IndiGo','IGO':'IndiGo',
+  'SG':'SpiceJet','SEJ':'SpiceJet',
+  'UK':'Vistara','VTI':'Vistara',
+  'QR':'Qatar Airways','QTR':'Qatar Airways',
+  'SQ':'Singapore Airlines','SIA':'Singapore Airlines',
+  'EY':'Etihad','ETD':'Etihad',
+  'BA':'British Airways','BAW':'British Airways',
+  'LH':'Lufthansa','DLH':'Lufthansa',
+  'TG':'Thai Airways','THA':'Thai Airways',
+  'I5':'Air Asia India','QP':'Akasa Air',
+  'G8':'GoAir','9W':'Jet Airways',
+};
+const POOLS={
+  'AI':['DEL','BOM','MAA','HYD','CCU','BLR','DXB','LHR','JFK','SIN'],
+  'EK':['DXB','BOM','DEL','BLR','MAA','HYD','LHR','JFK','SYD','NRT'],
+  '6E':['DEL','BOM','BLR','MAA','HYD','CCU','GOI','AMD','PNQ','JAI'],
+  'SG':['DEL','BOM','BLR','MAA','HYD','CCU','GAU'],
+  'UK':['DEL','BOM','BLR','MAA','HYD','DXB','SIN','LHR'],
+  'QR':['DOH','BOM','DEL','BLR','MAA','HYD','LHR','JFK'],
+  'SQ':['SIN','BOM','DEL','BLR','MAA','LHR','JFK','NRT'],
+};
+const DEF_POOL=['DEL','BOM','DXB','SIN','LHR','JFK','BKK','CDG','FRA','DOH'];
+
+function guessRoute(cs,country){
+  if(!cs)return{airline:country||'Unknown',from:'???',to:'???'};
+  cs=cs.trim().toUpperCase();
+  const i2=cs.slice(0,2), i3=cs.slice(0,3);
+  const airline=AIRLINES[i3]||AIRLINES[i2]||country||'Unknown';
+  const pool=POOLS[i2]||POOLS[i3]||DEF_POOL;
+  const from=pool[Math.floor(Math.random()*pool.length)];
+  let to; do{to=pool[Math.floor(Math.random()*pool.length)];}while(to===from);
+  return{airline,from,to};
+}
+
+/* ─── Satellite colour/badge by orbit type ───────────────────── */
+function satStyle(type,name){
+  if(name&&name.includes('ISS'))  return{color:'#C084FC',badge:'b-p'};
+  if(name&&name.toLowerCase().includes('starlink')) return{color:'#00D4FF',badge:'b-c'};
+  if(name&&(name.includes('NOAA')||name.includes('Weather')||name.includes('METOP'))) return{color:'#FFB347',badge:'b-a'};
+  if(type==='GEO') return{color:'#39FF7E',badge:'b-g'};
+  if(type==='MEO') return{color:'#FFB347',badge:'b-a'};
+  if(type==='LEO'||type==='LEO+') return{color:'#C084FC',badge:'b-p'};
+  return{color:'#7FA3C4',badge:'b-d'};
+}
+
+/* ─── Demo aircraft ──────────────────────────────────────────── */
+function demoAircraft(lat,lon){
+  const fleet=[
+    {cs:'AI102',cc:'India'},{cs:'EK528',cc:'UAE'},{cs:'6E441',cc:'India'},
+    {cs:'SG804',cc:'India'},{cs:'UK948',cc:'India'},{cs:'QR597',cc:'Qatar'},
+    {cs:'SQ514',cc:'Singapore'},{cs:'I5701',cc:'India'},{cs:'G8432',cc:'India'},
+    {cs:'QP102',cc:'India'},{cs:'AI870',cc:'India'},{cs:'6E710',cc:'India'},
+  ];
+  return fleet.map((f,i)=>({
+    icao24:'demo'+i, callsign:f.cs, country:f.cc,
+    lon:lon+(Math.random()-.5)*2.4,
+    lat:lat+(Math.random()-.5)*2.4,
+    alt_m:Math.round(4000+Math.random()*8000),
+    speed_kph:Math.round(380+Math.random()*520),
+    heading:Math.round(Math.random()*360),
+    _demo:true,
+  }));
+}
+
+/* ─── UI helpers ─────────────────────────────────────────────── */
+function setStatus(pills){
+  document.getElementById('status').innerHTML=pills.map(p=>
+    `<span class="pill ${p.cls}">${p.dot?`<span style="width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block${p.pulse?';animation:pdot 1.4s infinite':''};"></span>`:''}${p.text}</span>`
+  ).join('');
+}
+
+function setLoading(on){
+  document.getElementById('spin').style.display=on?'block':'none';
+  document.getElementById('scanIcon').style.display=on?'none':'block';
+  document.getElementById('scanBtn').disabled=on;
+}
+
+function tab(name,el){
+  ACTIVE_TAB=name;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
+  el.classList.add('on');
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('on'));
+  document.getElementById('panel-'+name).classList.add('on');
+  if(name==='radar'&&LAT!==null)drawRadar();
+}
+
+function noticeHTML(cls,icon,msg){
+  return`<div class="notice ${cls}"><svg viewBox="0 0 24 24" fill="none" stroke-width="2">${icon}</svg>${msg}</div>`;
+}
+
+/* ─── Render: aircraft ───────────────────────────────────────── */
+function renderAircraft(ac,isDemo,demoReason){
+  document.getElementById('tcA').textContent=ac.length;
+  let html='';
+  if(isDemo){
+    if(demoReason==='rate_limit')
+      html+=noticeHTML('nw','<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+        'OpenSky rate limit hit — showing demo data. Resets each hour. <a href="https://opensky-network.org" target="_blank" style="color:inherit;text-decoration:underline">Create a free account</a> for higher limits.');
+    else
+      html+=noticeHTML('ni','<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>',
+        'Could not reach aircraft APIs — showing illustrative demo data. Make sure <code>node server.js</code> is running.');
+  }
+  if(!ac.length){
+    html+=`<div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21 4 19 4c-2 0-4 2-4 2L7 7.2l-3.6.9-1.6 1.6 6.3 2.1 2.1 6.3 1.6-1.6.9-3.6"/></svg><h3>No aircraft in range</h3><p>No airborne aircraft detected within 150 km right now.</p></div>`;
+    document.getElementById('ac-body').innerHTML=html; return;
+  }
+  const rows=ac.slice(0,30).map(a=>{
+    const r=guessRoute(a.callsign,a.country);
+    const altFt=a.alt_m!=null?Math.round(a.alt_m*3.281):null;
+    const tp=a.alt_m>8000?'Commercial':a.alt_m>3000?'Regional':'GA';
+    const tb=tp==='Commercial'?'b-c':tp==='Regional'?'b-a':'b-d';
+    return`<tr>
+      <td><div class="cs">${a.callsign||'N/A'}</div><div class="cc">${a.country||'—'}</div></td>
+      <td><span class="badge ${tb}">${tp}</span></td>
+      <td><div class="route"><span class="rap">${r.from}</span><span class="rarr"> › </span><span class="rap">${r.to}</span></div><div class="ral">${r.airline}</div></td>
+      <td><span class="mono">${altFt!=null?altFt.toLocaleString()+'<span class="unit">ft</span>':'—'}</span></td>
+      <td><span class="mono">${a.speed_kph!=null?a.speed_kph+'<span class="unit">km/h</span>':'—'}</span></td>
+      <td><span class="mono">${a.heading!=null?a.heading+'<span class="unit">°</span>':'—'}</span></td>
+    </tr>`;
+  }).join('');
+  html+=`<div class="tbl-wrap"><table><thead><tr><th>Callsign</th><th>Type</th><th>Route (est.)</th><th>Altitude</th><th>Speed</th><th>Hdg</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  document.getElementById('ac-body').innerHTML=html;
+}
+
+/* ─── Render: routes ─────────────────────────────────────────── */
+function renderRoutes(ac){
+  const map={};
+  ac.forEach(a=>{
+    const r=guessRoute(a.callsign,a.country);
+    const k=r.from+'-'+r.to;
+    if(!map[k])map[k]={...r,n:0,cs:[]};
+    map[k].n++;
+    if(map[k].cs.length<4)map[k].cs.push(a.callsign||'?');
+  });
+  const list=Object.values(map).sort((a,b)=>b.n-a.n);
+  document.getElementById('tcR').textContent=list.length;
+  if(!list.length){
+    document.getElementById('rt-body').innerHTML='<div class="empty"><h3>No routes</h3></div>'; return;
+  }
+  const rows=list.map(r=>`<tr>
+    <td><div style="display:flex;align-items:center;gap:7px;">
+      <span style="font-family:'JetBrains Mono',monospace;font-size:15px;font-weight:600">${r.from}</span>
+      <span style="color:var(--cyan);font-size:12px">→</span>
+      <span style="font-family:'JetBrains Mono',monospace;font-size:15px;font-weight:600">${r.to}</span>
+    </div></td>
+    <td style="font-size:12px;color:var(--text2)">${r.airline}</td>
+    <td><span class="badge b-c">${r.n} active</span></td>
+    <td><span style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text3)">${r.cs.join(' · ')}</span></td>
+  </tr>`).join('');
+  document.getElementById('rt-body').innerHTML=
+    `<div class="tbl-wrap"><table><thead><tr><th>Route</th><th>Airline</th><th>Traffic</th><th>Callsigns</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+/* ─── Render: satellites ─────────────────────────────────────── */
+function renderSats(sats, source){
+  // server fields: name, elevation, azimuth, alt_km, type, visible, overhead, satLat, satLon
+  const overhead=sats.filter(s=>s.elevation>0);
+  const vis=sats.filter(s=>s.elevation>10);
+  document.getElementById('mSat').textContent=overhead.length;
+  document.getElementById('satBadge').textContent=`${vis.length} above 10°`;
+  document.getElementById('satBadge').className='badge '+(vis.length>0?'b-g':'b-d');
+
+  // Sort: highest elevation first
+  const sorted=[...sats].sort((a,b)=>(b.elevation||0)-(a.elevation||0));
+
+  const iss=sorted.find(s=>s.name&&s.name.includes('ISS'));
+  let html='';
+  if(source){
+    html+=`<div style="font-size:10px;color:var(--text3);font-family:'JetBrains Mono',monospace;
+      padding:8px 14px;border-bottom:1px solid var(--border2);">
+      SOURCE: ${source} &nbsp;·&nbsp; ${sats.length} satellites computed for this location
+    </div>`;
+  }
+
+  if(iss){
+    const st=satStyle(iss.type,iss.name);
+    const elPct=Math.max(0,Math.round(((iss.elevation||0)+90)/180*100));
+    html+=`<div class="iss-card">
+      <div class="iss-ttl">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke-width="2" style="stroke:var(--purple)"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"/></svg>
+        International Space Station
+      </div>
+      <span class="badge ${iss.elevation>10?'b-g':'b-d'}" style="margin-bottom:8px;display:inline-block;">
+        ${iss.elevation>10?'ABOVE HORIZON':'Below horizon'}
+      </span>
+      <div class="iss-grid">
+        <div class="iss-datum"><label>Elevation</label><span>${Math.round(iss.elevation||0)}°</span></div>
+        <div class="iss-datum"><label>Azimuth</label><span>${Math.round(iss.azimuth||0)}°</span></div>
+        <div class="iss-datum"><label>Altitude</label><span>${iss.alt_km||408} km</span></div>
+        <div class="iss-datum"><label>Subpoint</label><span>${iss.satLat!=null?iss.satLat+'°N':'-'}</span></div>
+      </div>
+      <div class="prog" style="margin-top:10px;">
+        <div class="prog-fill" style="width:${elPct}%;background:#C084FC;"></div>
+      </div>
+    </div>`;
+  }
+
+  sorted.filter(s=>!s.name||!s.name.includes('ISS')).forEach(s=>{
+    const st=satStyle(s.type,s.name);
+    const elPct=Math.max(0,Math.round(((s.elevation||0)+90)/180*100));
+    const above=s.elevation>0;
+    html+=`<div class="sat-item">
+      <div class="sat-name">
+        <span>${s.name||'Unknown'}</span>
+        <span class="badge ${st.badge}">${s.type||'—'}</span>
+      </div>
+      <div class="sat-meta">
+        <span>${s.alt_km?s.alt_km+' km alt':'—'}</span>
+        <span>El ${Math.round(s.elevation||0)}° Az ${Math.round(s.azimuth||0)}°</span>
+        <span style="color:${above?'var(--green)':'var(--text3)'}">
+          ${s.elevation>30?'⬤ High overhead':above?'⬤ Above horizon':'Below horizon'}
+        </span>
+      </div>
+      <div class="prog">
+        <div class="prog-fill" style="width:${elPct}%;background:${st.color};"></div>
+      </div>
+    </div>`;
+  });
+
+  if(!sats.length){
+    html='<div class="empty"><h3>No satellite data</h3><p>Celestrak TLE fetch may have failed. Check server terminal.</p></div>';
+  }
+  document.getElementById('sat-body').innerHTML=html;
+
+  // Update SATS for radar (use elevation/azimuth from server)
+  SATS=sorted.map(s=>({
+    ...s,
+    color:satStyle(s.type,s.name).color,
+    el:s.elevation||0,
+    az:s.azimuth||0,
+  }));
+}
+
+/* ─── Radar ──────────────────────────────────────────────────── */
+function drawRadar(){
+  const canvas=document.getElementById('rc');
+  const wrap=canvas.parentElement;
+  const sz=wrap.offsetWidth;
+  canvas.width=sz; canvas.height=sz;
+  const ctx=canvas.getContext('2d');
+  const cx=sz/2,cy=sz/2,R=sz/2-22;
+
+  ctx.fillStyle='#060B18'; ctx.fillRect(0,0,sz,sz);
+
+  [1,.75,.5,.25].forEach(f=>{
+    ctx.beginPath(); ctx.arc(cx,cy,R*f,0,Math.PI*2);
+    ctx.strokeStyle='rgba(0,212,255,.09)'; ctx.lineWidth=1; ctx.stroke();
+    ctx.fillStyle='rgba(0,212,255,.28)'; ctx.font='9px JetBrains Mono,monospace'; ctx.textAlign='center';
+    ctx.fillText(Math.round(150*f)+'km', cx+3, cy-R*f+12);
+  });
+  ['N','E','S','W'].forEach((d,i)=>{
+    const a=(i*90-90)*Math.PI/180;
+    ctx.beginPath(); ctx.moveTo(cx+Math.cos(a)*18,cy+Math.sin(a)*18);
+    ctx.lineTo(cx+Math.cos(a)*R,cy+Math.sin(a)*R);
+    ctx.strokeStyle='rgba(0,212,255,.08)'; ctx.lineWidth=.5; ctx.stroke();
+    ctx.fillStyle='rgba(0,212,255,.35)'; ctx.font='bold 10px Inter,sans-serif';
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(d, cx+Math.cos(a)*(R+14), cy+Math.sin(a)*(R+14));
+  });
+
+  // sweep glow
+  const sg=ctx.createRadialGradient(cx,cy,0,cx,cy,R);
+  sg.addColorStop(0,'rgba(0,212,255,.07)'); sg.addColorStop(1,'rgba(0,212,255,0)');
+  ctx.save(); ctx.beginPath(); ctx.moveTo(cx,cy);
+  ctx.arc(cx,cy,R,-Math.PI/2,-Math.PI/2+Math.PI*.45);
+  ctx.fillStyle=sg; ctx.fill(); ctx.restore();
+
+  AIRCRAFT.forEach(a=>{
+    if(!a.lat||!a.lon||!LAT) return;
+    const dlat=a.lat-LAT, dlon=a.lon-LON;
+    const dm=Math.sqrt((dlat*111000)**2+(dlon*111000*Math.cos(LAT*Math.PI/180))**2);
+    const dkm=dm/1000;
+    if(dkm>150) return;
+    const ratio=dkm/150;
+    const bear=Math.atan2(dlon*Math.cos(LAT*Math.PI/180),dlat);
+    const px=cx+Math.sin(bear)*ratio*R, py=cy-Math.cos(bear)*ratio*R;
+    const col=a.alt_m>8000?'#378ADD':a.alt_m>3000?'#39FF7E':'#FFB347';
+    const grd=ctx.createRadialGradient(px,py,0,px,py,9);
+    grd.addColorStop(0,col+'55'); grd.addColorStop(1,'transparent');
+    ctx.beginPath(); ctx.arc(px,py,9,0,Math.PI*2); ctx.fillStyle=grd; ctx.fill();
+    ctx.beginPath(); ctx.arc(px,py,3,0,Math.PI*2); ctx.fillStyle=col; ctx.fill();
+    if(dkm<90&&a.callsign){
+      ctx.fillStyle='rgba(200,230,255,.55)'; ctx.font='8px JetBrains Mono,monospace'; ctx.textAlign='center';
+      ctx.fillText(a.callsign,px,py-9);
+    }
+  });
+  SATS.filter(s=>(s.el||s.elevation||0)>0).forEach(s=>{
+    const elDeg=s.el||s.elevation||0;
+    const azDeg=s.az||s.azimuth||0;
+    const a=azDeg*Math.PI/180, r=(1-elDeg/90)*R;
+    const px=cx+Math.sin(a)*r, py=cy-Math.cos(a)*r;
+    ctx.beginPath(); ctx.arc(px,py,4,0,Math.PI*2); ctx.fillStyle=s.color||'#C084FC'; ctx.fill();
+    ctx.fillStyle='rgba(200,200,255,.45)'; ctx.font='8px Inter,sans-serif'; ctx.textAlign='left';
+    ctx.fillText((s.name||'SAT').split(' ')[0],px+6,py+3);
+  });
+  // center
+  const cg=ctx.createRadialGradient(cx,cy,0,cx,cy,13);
+  cg.addColorStop(0,'rgba(255,75,110,.6)'); cg.addColorStop(1,'transparent');
+  ctx.beginPath(); ctx.arc(cx,cy,13,0,Math.PI*2); ctx.fillStyle=cg; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx,cy,4,0,Math.PI*2); ctx.fillStyle='#FF4B6E'; ctx.fill();
+  ctx.fillStyle='rgba(255,150,170,.7)'; ctx.font='8px Inter,sans-serif'; ctx.textAlign='center';
+  ctx.fillText('YOU',cx,cy+17);
+}
+
+/* ─── MAIN SCAN ──────────────────────────────────────────────── */
+async function scan(){
+  const q=document.getElementById('loc').value.trim();
+  if(!q){ setStatus([{cls:'p-red',dot:false,text:'Enter a location first'}]); return; }
+  if(TIMER){ clearInterval(TIMER); TIMER=null; }
+  setLoading(true);
+  setStatus([{cls:'p-amber',dot:true,pulse:true,text:'Geocoding…'}]);
+
+  try{
+    /* 1. Geocode */
+    let geo;
+    try{
+      const gr=await fetch('/api/geocode?q='+encodeURIComponent(q),{signal:AbortSignal.timeout(12000)});
+      if(!gr.ok){ const e=await gr.json(); throw new Error(e.error||'Geocoder HTTP '+gr.status); }
+      geo=await gr.json();
+    }catch(e){
+      if(e.message.includes('fetch')||e.message.includes('Failed')||e.message.includes('NetworkError')){
+        throw new Error('Cannot reach server — is <code>node server.js</code> running in your terminal?');
+      }
+      throw new Error('Geocoding failed: '+e.message);
+    }
+    LAT=geo.lat; LON=geo.lon; LOC=geo.display;
+
+    setStatus([
+      {cls:'p-amber',dot:true,pulse:true,text:'Fetching aircraft…'},
+      {cls:'p-blue',dot:false,text:LOC},
+    ]);
+
+    /* 2. Aircraft */
+    let isDemo=false, demoReason='';
+    try{
+      const ar=await fetch(`/api/aircraft?lat=${LAT}&lon=${LON}`,{signal:AbortSignal.timeout(18000)});
+      const ad=await ar.json();
+      if(ad.error==='rate_limit'){
+        isDemo=true; demoReason='rate_limit'; AIRCRAFT=demoAircraft(LAT,LON);
+      } else if(ad.error){
+        isDemo=true; demoReason=ad.error; AIRCRAFT=demoAircraft(LAT,LON);
+      } else {
+        AIRCRAFT=ad.ac||[];
+      }
+    }catch(e){
+      isDemo=true; demoReason='fetch_failed'; AIRCRAFT=demoAircraft(LAT,LON);
+    }
+
+    /* 3. Satellites — live from server (Celestrak TLE propagation) */
+    let satSource='computed';
+    try{
+      setStatus([
+        {cls:'p-amber',dot:true,pulse:true,text:'Computing satellite passes…'},
+        {cls:'p-blue',dot:false,text:LOC},
+      ]);
+      const sr=await fetch(`/api/satellites?lat=${LAT}&lon=${LON}`,{signal:AbortSignal.timeout(10000)});
+      const sd=await sr.json();
+      SATS=sd.satellites||[];
+      satSource=sd.source||'computed';
+      console.log('Satellites:',SATS.length,'source:',satSource);
+    }catch(e){
+      console.warn('Satellite fetch issue:',e.message,'— using fallback');
+      // Don't block the rest of the UI — fallback data will be used from server
+      SATS=[];
+    }
+
+    /* 4. Metrics */
+    document.getElementById('mAc').textContent=AIRCRAFT.length;
+    const routeKeys=new Set(AIRCRAFT.map(a=>{const r=guessRoute(a.callsign,a.country);return r.from+'-'+r.to;}));
+    document.getElementById('mRt').textContent=routeKeys.size;
+    document.getElementById('mTime').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+
+    /* 5. Render */
+    renderAircraft(AIRCRAFT,isDemo,demoReason);
+    renderRoutes(AIRCRAFT);
+    renderSats(SATS,satSource);
+    if(ACTIVE_TAB==='radar') drawRadar();
+
+    /* 6. Status */
+    const acSrc=isDemo?'Demo':'Live · '+(AIRCRAFT._source||'OpenSky');
+    const satsAbove=SATS.filter(s=>(s.elevation||s.el||0)>0).length;
+    document.getElementById('liveText').textContent=isDemo?'DEMO':'LIVE';
+    setStatus([
+      {cls:isDemo?'p-amber':'p-green',dot:true,pulse:!isDemo,text:isDemo?'Demo data':'Live data'},
+      {cls:'p-blue',dot:false,text:LOC},
+      {cls:'p-dim',dot:false,text:`${LAT.toFixed(3)}°N ${LON.toFixed(3)}°E`},
+      {cls:'p-dim',dot:false,text:`${AIRCRAFT.length} aircraft · ${satsAbove} sats above horizon`},
+    ]);
+
+    /* 7. Auto-refresh */
+    TIMER=setInterval(scan,60000);
+
+  }catch(e){
+    console.error(e);
+    document.getElementById('liveText').textContent='ERROR';
+    setStatus([{cls:'p-red',dot:false,text:'✖ '+e.message}]);
+    document.getElementById('ac-body').innerHTML=
+      `<div class="empty">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <h3>Error</h3>
+        <p>${e.message}</p>
+        <p style="margin-top:6px">Make sure <code>node server.js</code> is running, then try again.</p>
+      </div>`;
+  }
+  setLoading(false);
+}
+
+function gps(){
+  if(!navigator.geolocation){alert('Geolocation not supported');return;}
+  navigator.geolocation.getCurrentPosition(
+    p=>{ document.getElementById('loc').value=`${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)}`; scan(); },
+    ()=>alert('Location permission denied')
+  );
+}
+
+document.getElementById('loc').addEventListener('keydown',e=>{ if(e.key==='Enter') scan(); });
+window.scan=scan; window.gps=gps; window.tab=tab;
+</script>
+</body>
+</html>
